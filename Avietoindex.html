@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bot Aviator - 7k.Bet</title>
+    <style>
+        *{margin:0; padding:0; box-sizing:border-box; font-family:Arial,sans-serif;}
+        body{background:#1a1a2e; color:#fff; display:flex; flex-direction:column; align-items:center; padding:20px; min-height:100vh;}
+        .container{background:#16213e; padding:30px; border-radius:15px; width:100%; max-width:450px; box-shadow:0 0 20px rgba(0,0,0,0.5);}
+
+        .relogio{text-align:center; font-size:18px; color:#00d9ff; margin-bottom:10px; font-weight:bold; letter-spacing:1px;}
+        h1{text-align:center; color:#ff4a55; margin-bottom:25px; font-size:22px;}
+        .campo{margin-bottom:18px;}
+        label{display:block; margin-bottom:6px; color:#aaa; font-size:14px;}
+        input{width:100%; padding:12px; border:none; border-radius:8px; background:#0f3460; color:#fff; font-size:16px;}
+        button{width:100%; padding:14px; border:none; border-radius:8px; font-size:18px; font-weight:bold; cursor:pointer; transition:0.3s;}
+        .btn-ligar{background:#28c76f; color:#fff; margin-bottom:10px;}
+        .btn-ligar.desligado{background:#ea5455;}
+        .status{margin-top:20px; padding:15px; border-radius:8px; background:#0f3460;}
+        .ativo{color:#28c76f; font-weight:bold;}
+        .alerta{color:#ffc107; font-weight:bold;}
+        .erro{color:#ea5455; font-weight:bold;}
+        .multiplicador{font-size:48px; font-weight:bold; text-align:center; color:#00d9ff; margin:15px 0; min-height:70px;}
+        .historico{margin-top:15px; max-height:150px; overflow-y:auto; font-size:13px;}
+        .historico div{padding:4px 8px; border-bottom:1px solid #2a3b5c;}
+        .saldo{text-align:center; font-size:18px; margin:10px 0; color:#ffd700;}
+        .tempo-espera{display:flex; gap:10px; align-items:center;}
+        .tempo-espera input{width:80px;}
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="relogio" id="relogio">--:--:--</div>
+    <h1>🚀 BOT AVIATOR — 7k.Bet</h1>
+
+    <div class="campo">
+        <label>Multiplicador para SAQUE AUTOMÁTICO (ex: 1.70)</label>
+        <input type="number" step="0.01" id="alvo" value="1.70" min="1.01">
+    </div>
+
+    <div class="campo">
+        <label>Valor da Aposta (R$)</label>
+        <input type="number" step="0.01" id="valorAposta" value="1.00" min="0.01">
+    </div>
+
+    <div class="campo tempo-espera">
+        <label>Intervalo entre rodadas (segundos)</label>
+        <input type="number" id="intervalo" value="60" min="5">
+    </div>
+
+    <button class="btn-ligar" id="btnBot" onclick="ligarDesligar()">🔌 LIGAR BOT</button>
+
+    <div class="multiplicador" id="multi">Aguardando...</div>
+
+    <div class="saldo" id="saldoDisplay">💰 Saldo: R$ 100,00</div>
+
+    <div class="status" id="status">
+        Status: <span id="txtStatus">Desligado</span>
+    </div>
+
+    <div class="historico">
+        <strong>Últimos resultados:</strong>
+        <div id="listaHistorico"></div>
+    </div>
+</div>
+
+<script>
+let ligado = false;
+let emExecucao = false;
+let historico = [];
+let saldo = 100.00;
+
+// Relógio
+function atualizarRelogio(){
+    let agora = new Date();
+    let h = String(agora.getHours()).padStart(2,'0');
+    let m = String(agora.getMinutes()).padStart(2,'0');
+    let s = String(agora.getSeconds()).padStart(2,'0');
+    document.getElementById('relogio').textContent = h + ':' + m + ':' + s;
+}
+setInterval(atualizarRelogio, 1000);
+atualizarRelogio();
+
+function atualizarSaldo(){
+    document.getElementById('saldoDisplay').textContent = `💰 Saldo: R$ ${saldo.toFixed(2)}`;
+}
+
+function ligarDesligar(){
+    if(emExecucao) return; // não permite desligar durante execução
+    ligado = !ligado;
+    const btn = document.getElementById('btnBot');
+    const txt = document.getElementById('txtStatus');
+
+    if(ligado){
+        btn.textContent = '⏹ DESLIGAR BOT';
+        btn.classList.add('desligado');
+        txt.textContent = '✅ BOT RODANDO — Rodadas automáticas';
+        txt.className = 'ativo';
+        iniciarRodada();
+    }else{
+        btn.textContent = '🔌 LIGAR BOT';
+        btn.classList.remove('desligado');
+        txt.textContent = 'Desligado';
+        txt.className = '';
+        document.getElementById('multi').textContent = 'Aguardando...';
+    }
+}
+
+async function iniciarRodada(){
+    if(!ligado || emExecucao) return;
+    emExecucao = true;
+
+    const multiElem = document.getElementById('multi');
+    const txtStatus = document.getElementById('txtStatus');
+    const alvo = parseFloat(document.getElementById('alvo').value);
+    const aposta = parseFloat(document.getElementById('valorAposta').value);
+    const intervalo = parseInt(document.getElementById('intervalo').value) * 1000;
+
+    if(alvo < 1.01){
+        alert('O multiplicador alvo deve ser no mínimo 1.01');
+        emExecucao = false;
+        ligarDesligar(); // desliga o bot
+        return;
+    }
+
+    // Aguardando próxima rodada
+    multiElem.textContent = '⏳ Aguardando...';
+    txtStatus.textContent = `⏳ Próxima rodada em ${intervalo/1000}s`;
+    txtStatus.className = 'ativo';
+
+    await esperar(intervalo);
+    if(!ligado){ emExecucao = false; return; }
+
+    // GERA RESULTADO
+    let resultadoFinal = gerarResultado();
+
+    // Subida do multiplicador
+    let valorAtual = 1.00;
+    let sacou = false;
+    txtStatus.textContent = '🚀 FOGUETE SUBINDO!';
+    txtStatus.className = '';
+
+    while(valorAtual < resultadoFinal && ligado){
+        valorAtual += 0.02 + Math.random() * 0.06;
+        multiElem.textContent = valorAtual.toFixed(2) + 'x';
+
+        if(!sacou && valorAtual >= alvo){
+            sacou = true;
+            let lucro = aposta * alvo;
+            saldo += lucro;
+            atualizarSaldo();
+            txtStatus.textContent = `💰 SACOU em ${alvo.toFixed(2)}x! Lucro: R$ ${lucro.toFixed(2)}`;
+            txtStatus.className = 'alerta';
+        }
+        await esperar(80);
+    }
+
+    if(!ligado){ emExecucao = false; return; }
+
+    // EXPLODIU
+    if(!sacou){
+        saldo -= aposta;
+        atualizarSaldo();
+        txtStatus.textContent = `💥 EXPLODIU em ${resultadoFinal.toFixed(2)}x! Perdeu R$ ${aposta.toFixed(2)}`;
+        txtStatus.className = 'erro';
+    }
+
+    multiElem.textContent = resultadoFinal.toFixed(2) + 'x';
+    adicionarHistorico(resultadoFinal.toFixed(2) + 'x' + (sacou ? ' ✅' : ' 💥'));
+
+    emExecucao = false;
+    // Inicia a próxima rodada
+    if(ligado) setTimeout(() => iniciarRodada(), 500);
+}
+
+function gerarResultado(){
+    let rnd = Math.random();
+    if(rnd < 0.45) return 1.00 + Math.random() * 1.50;
+    if(rnd < 0.80) return 1.50 + Math.random() * 2.50;
+    if(rnd < 0.95) return 2.00 + Math.random() * 6.00;
+    return 5.00 + Math.random() * 15.00;
+}
+
+function esperar(ms){
+    return new Promise(res => setTimeout(res, ms));
+}
+
+function adicionarHistorico(valor){
+    historico.unshift(valor);
+    if(historico.length > 10) historico.pop();
+    document.getElementById('listaHistorico').innerHTML = historico.map(v=>`<div>• ${v}</div>`).join('');
+}
+</script>
+
+</body>
+</html>
